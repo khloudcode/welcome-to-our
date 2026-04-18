@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>North Star - Interactive Cosmic Journey</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@200;300;400&display=swap');
+
+        body { margin: 0; background: #000; color: white; font-family: 'Montserrat', sans-serif; overflow: hidden; }
+        canvas { display: block; position: fixed; top: 0; left: 0; z-index: -1; }
+
+        /* UI Layer */
+        #hero-section {
+            position: absolute; width: 100%; height: 100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: flex-end; 
+            padding-bottom: 12vh; z-index: 20; transition: 0.8s ease;
+        }
+
+        #launch-btn {
+            font-size: 0.75rem; font-weight: 200; color: rgba(255,255,255,0.6);
+            text-transform: uppercase; letter-spacing: 8px; cursor: pointer;
+            padding: 10px 20px; border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(0,0,0,0.5); transition: 0.4s;
+        }
+        #launch-btn:hover { color: #fff; border-color: #0a595e; letter-spacing: 10px; }
+
+        /* Plant Interaction */
+        #plant-section {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none; transition: 1.5s ease; z-index: 10;
+        }
+
+        #plant-box { display: flex; align-items: center; cursor: pointer; }
+        #plant-image { width: 30px; height: auto; border-radius: 4px; transition: 0.4s; border: 2px solid #1e4f52; }
+        
+        #welcome-msg {
+            width: 0; overflow: hidden; opacity: 0; white-space: nowrap;
+            transition: 1s ease; margin-left: 0;
+            font-size: 0.8rem; font-weight: 200; letter-spacing: 4px; color: #12565a;
+            text-transform: uppercase; border-left: 1px solid rgba(255,255,255,0.2);
+        }
+        #welcome-msg.show { width: 200px; opacity: 1; padding-left: 30px; margin-left: 30px; }
+
+        .fade-out { opacity: 0 !important; pointer-events: none !important; }
+        .show-ui { opacity: 1 !important; pointer-events: auto !important; }
+    </style>
+</head>
+<body>
+
+    <div id="hero-section">
+        <div id="launch-btn">Explore</div>
+    </div>
+
+    <div id="plant-section">
+        <div id="plant-box">
+            <img src="mk.jfif" alt="Plant" id="plant-image">
+            <div id="welcome-msg">Welcome to Our World</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'https://cdn.skypack.dev/three@0.132.2';
+        import { GLTFLoader } from 'https://cdn.skypack.dev/three@0.132.2/examples/jsm/loaders/GLTFLoader.js';
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+
+        let astronaut, mixer, stars;
+        let isWarping = false;
+        let warpFactor = 0;
+        let mouseX = 0, mouseY = 0;
+
+        // 1. Stars - Interactive & 4K
+        const starGeo = new THREE.BufferGeometry();
+        const starCount = 8000;
+        const posArray = new Float32Array(starCount * 3);
+        for(let i=0; i<starCount*3; i+=3) {
+            posArray[i] = (Math.random()-0.5)*100;
+            posArray[i+1] = (Math.random()-0.5)*100;
+            posArray[i+2] = Math.random()*-150;
+        }
+        starGeo.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        const starMat = new THREE.PointsMaterial({ size: 0.02, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending });
+        stars = new THREE.Points(starGeo, starMat);
+        scene.add(stars);
+
+        // 2. Load Astronaut
+        const loader = new GLTFLoader();
+        loader.load('astronaut.glb', (gltf) => {
+            astronaut = gltf.scene;
+            astronaut.position.y = -1.2;
+            scene.add(astronaut);
+            if(gltf.animations.length) {
+                mixer = new THREE.AnimationMixer(astronaut);
+                mixer.clipAction(gltf.animations[0]).play();
+            }
+        });
+
+        camera.position.z = 5;
+
+        // Mouse Interaction
+        window.addEventListener('mousemove', (e) => {
+            mouseX = (e.clientX - window.innerWidth/2) * 0.003;
+            mouseY = (e.clientY - window.innerHeight/2) * 0.003;
+        });
+
+        // Journey Logic
+        document.getElementById('launch-btn').onclick = () => {
+            isWarping = true;
+            document.getElementById('hero-section').classList.add('fade-out');
+            
+            // Long Warp Timeline
+            setTimeout(() => {
+                isWarping = false;
+                document.getElementById('plant-section').classList.add('show-ui');
+            }, 4500); // 4.5 seconds of deep space travel
+        };
+
+        document.getElementById('plant-box').onclick = () => {
+            document.getElementById('welcome-msg').classList.toggle('show');
+        };
+
+        const clock = new THREE.Clock();
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            if(mixer) mixer.update(delta);
+
+            if(isWarping) {
+                warpFactor = THREE.MathUtils.lerp(warpFactor, 2.5, 0.02);
+                const positions = starGeo.attributes.position.array;
+                for(let i=0; i<starCount; i++) {
+                    positions[i*3+2] += warpFactor;
+                    if(positions[i*3+2] > 10) positions[i*3+2] = -150;
+                }
+                starGeo.attributes.position.needsUpdate = true;
+                if(astronaut) astronaut.position.z += 0.05;
+                camera.fov = THREE.MathUtils.lerp(camera.fov, 110, 0.01);
+                camera.updateProjectionMatrix();
+            } else {
+                stars.rotation.y += 0.0005 + (mouseX * 0.05);
+                stars.rotation.x += 0.0002 + (mouseY * 0.05);
+                camera.position.x += (mouseX - camera.position.x) * 0.05;
+                camera.position.y += (-mouseY - camera.position.y) * 0.05;
+            }
+
+            camera.lookAt(scene.position);
+            renderer.render(scene, camera);
+        }
+        animate();
+    </script>
+</body>
+</html>
